@@ -2,12 +2,12 @@
 name = "deep-web-research-mcp"
 version = "0.1.0"
 description = "FastMCP server for deep web research via SearXNG, Trafilatura, and BM25 ranking."
-readme = "build_instructions.md"
+readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
   "beautifulsoup4>=4.14.3",
   "httpx>=0.28.1",
-  "mcp>=1.26.0",
+  "mcp>=1.26.0,<2",
   "rank-bm25>=0.2.2",
   "trafilatura>=2.0.0",
 ]
@@ -24,3 +24,6 @@ build-backend = "hatchling.build"
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
+
+[tool.hatch.build.targets.wheel]
+only-include = ["server.py", "deep_research_client.py"]
