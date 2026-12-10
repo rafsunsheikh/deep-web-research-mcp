@@ -1,0 +1,217 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>deep-web-research-mcp: local web research for AI tools</title>
+<meta name="description" content="An MCP server and terminal client that searches with SearXNG, extracts clean article text with Trafilatura and ranks it with BM25, all on your own machine.">
+<meta property="og:title" content="deep-web-research-mcp">
+<meta property="og:description" content="Local web research for AI tools: SearXNG search, Trafilatura extraction, BM25 ranking, and a guard that refuses local and private URLs.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%234f6238'/%3E%3Cpath d='M8 9h16M8 16h11M8 23h6' stroke='%23fff' stroke-width='3'/%3E%3C/svg%3E">
+<link rel="preload" href="fonts/libre-franklin-700.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/source-serif-4.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="hero">
+  <div class="hero-text">
+    <div class="hero-top">
+      <a class="wordmark" href="./" aria-label="deep-web-research-mcp, project page home">deep-web-research-mcp</a>
+    </div>
+    <div class="hero-copy">
+      <h1><span class="line"><span>Local web research</span></span> <span class="line"><span>for your AI tools</span></span></h1>
+      <p class="lead reveal-late">An MCP server and terminal client that searches with SearXNG, pulls clean article text with Trafilatura and ranks it with BM25, all on your own machine.</p>
+      <p class="reveal-late"><a class="button" href="https://github.com/rafsunsheikh/deep-web-research-mcp">View the code on GitHub</a></p>
+    </div>
+  </div>
+
+  <div class="hero-stage">
+    <a class="toplink" href="#run">How to run it</a>
+    <form class="checker" data-ui id="checker" aria-labelledby="checker-title" novalidate>
+      <p class="checker-title" id="checker-title">Would the server fetch this URL?</p>
+      <label class="checker-label" for="url-input">URL from a search result</label>
+      <input id="url-input" name="url" type="text" inputmode="url" spellcheck="false" autocomplete="off" value="http://169.254.169.254/latest/meta-data/">
+      <div class="presets" role="group" aria-label="Try an example">
+        <button type="button" data-url="https://en.wikipedia.org/wiki/Okapi_BM25">Wikipedia page</button>
+        <button type="button" data-url="file:///etc/passwd">Local file</button>
+        <button type="button" data-url="http://localhost:8888/search">localhost</button>
+        <button type="button" data-url="http://192.168.1.1/admin">Home router</button>
+      </div>
+      <div class="readout" id="readout" aria-live="polite">
+        <p class="verdict" id="verdict">Refused</p>
+        <p class="reason" id="reason">host '169.254.169.254' points to a non-public address 169.254.169.254</p>
+      </div>
+      <p class="checker-note">Same rules as <code>ensure_url_is_public()</code> in server.py, applied to the first URL and to every redirect.</p>
+    </form>
+  </div>
+</header>
+
+<main id="main">
+
+  <section class="journey" aria-labelledby="journey-h">
+    <div class="field f1">
+      <h2 id="journey-h">How one result travels</h2>
+      <div class="rcard" data-ui>
+        <p class="rcard-url">en.wikipedia.org/wiki/<wbr>Okapi_BM25</p>
+        <dl><dt>Status</dt><dd>candidate</dd></dl>
+      </div>
+      <p class="clause">First SearXNG finds the page.</p>
+    </div>
+    <div class="field f2">
+      <div class="rcard" data-ui>
+        <p class="rcard-url">en.wikipedia.org/wiki/<wbr>Okapi_BM25</p>
+        <dl><dt>Address</dt><dd>public</dd><dt>robots.txt</dt><dd>allowed</dd><dt>Redirects</dt><dd>0 of 5</dd></dl>
+      </div>
+      <p class="clause">Then its address is checked.</p>
+    </div>
+    <div class="field f3">
+      <div class="rcard" data-ui>
+        <p class="rcard-url">en.wikipedia.org/wiki/<wbr>Okapi_BM25</p>
+        <dl><dt>Title</dt><dd>Okapi BM25 - Wikipedia</dd><dt>Clean text</dt><dd>4,000 characters</dd></dl>
+      </div>
+      <p class="clause">Then Trafilatura pulls out the text.</p>
+    </div>
+    <div class="field f4">
+      <div class="rcard" data-ui>
+        <p class="rcard-url">en.wikipedia.org/wiki/<wbr>Okapi_BM25</p>
+        <dl><dt>Title</dt><dd>Okapi BM25 - Wikipedia</dd><dt>Rank score</dt><dd class="num">0.7298</dd><dt>Place</dt><dd>3 of 3</dd></dl>
+      </div>
+      <p class="clause">Last, BM25 scores it against the query.</p>
+    </div>
+  </section>
+
+  <section class="showcase" aria-labelledby="show-h">
+    <div class="show-in">
+      <p class="show-label">What went in</p>
+<pre><code>query = "how does BM25 ranking work"
+
+pages = [
+  "en.wikipedia.org/wiki/Okapi_BM25",
+  "en.wikipedia.org/wiki/Tf–idf",
+  "en.wikipedia.org/wiki/Sourdough",
+  "http://169.254.169.254/latest/meta-data/",
+  "file:///etc/passwd",
+]</code></pre>
+      <h2 id="show-h" class="split-h">One query, real output</h2>
+    </div>
+    <div class="show-out">
+      <div class="result-panel" data-ui>
+        <p class="panel-head">Deep research context for: how does BM25 ranking work</p>
+        <ol class="ranked">
+          <li><span class="score">1.0000</span><span class="t">tf–idf - Wikipedia</span><span class="u">en.wikipedia.org/wiki/Tf–idf</span></li>
+          <li><span class="score">0.8924</span><span class="t">Sourdough - Wikipedia</span><span class="u">en.wikipedia.org/wiki/Sourdough</span></li>
+          <li><span class="score">0.7298</span><span class="t">Okapi BM25 - Wikipedia</span><span class="u">en.wikipedia.org/wiki/Okapi_BM25</span></li>
+        </ol>
+        <p class="panel-sub">Refused before any request</p>
+        <ul class="refused">
+          <li><span class="u">169.254.169.254/latest/meta-data/</span> non-public address</li>
+          <li><span class="u">file:///etc/passwd</span> scheme 'file' is not allowed</li>
+        </ul>
+      </div>
+      <p class="show-note">A real run on 10 December 2026. SearXNG was not running, so the search step was replaced by these five fixed URLs; fetching, the address check, extraction and ranking are the project's own code. The sourdough page placing second is real too: BM25 scores pages only against each other, and with three pages and common words like "how" and "work" left in, the order can be odd.</p>
+    </div>
+  </section>
+
+  <section class="statement" aria-labelledby="what-h">
+    <h2 id="what-h" class="visually-hidden">What it does</h2>
+    <p class="big">It searches the web like a catalogue <span class="slot"><img src="assets/card-catalog.jpg" alt="" width="1400" height="933"></span>, copies out the article text <span class="slot"><img src="assets/catalog-card.jpg" alt="" width="1400" height="1050"></span> and hands your model clean pages.</p>
+    <div class="statement-foot">
+      <figure>
+        <img src="assets/printing-press.jpg" alt="Engraving of the first machine used to print the Western Daily Press in 1858" width="1400" height="925" loading="lazy">
+        <figcaption>The first press of the Western Daily Press, 1858.</figcaption>
+      </figure>
+      <p>Each result comes back with a rank score, the URL, the page title, the cleaned text and metadata such as the canonical URL and the search engine that found it. No paid search API, no account, no key.</p>
+    </div>
+  </section>
+
+  <section class="band" aria-labelledby="band-h">
+    <h2 id="band-h" class="visually-hidden">An index before computers</h2>
+    <figure>
+      <img src="assets/card-catalog.jpg" alt="Rows of wooden card catalogue drawers in the Sterling Memorial Library" width="1400" height="933" loading="lazy">
+      <figcaption>Card catalogue drawers, Sterling Memorial Library.</figcaption>
+    </figure>
+    <figure>
+      <img src="assets/catalog-card.jpg" alt="A typed catalogue card for a book, standing in its drawer" width="1400" height="1050" loading="lazy">
+      <figcaption>One card, one source, one place to find it.</figcaption>
+    </figure>
+  </section>
+
+  <section class="run" id="run" aria-labelledby="run-h">
+    <div class="run-head">
+      <h2 id="run-h"><span class="soft">Three ways</span> to run it</h2>
+      <a class="button" href="https://github.com/rafsunsheikh/deep-web-research-mcp#quick-start">Read the quick start</a>
+    </div>
+    <div class="run-body">
+      <div class="tabs" role="tablist" aria-label="Ways to run it">
+        <button role="tab" id="tab-mcp" aria-controls="panel-mcp" aria-selected="true">MCP server<small>Codex, Inspector</small></button>
+        <button role="tab" id="tab-cli" aria-controls="panel-cli" aria-selected="false" tabindex="-1">Terminal<small>Plain text or JSON</small></button>
+        <button role="tab" id="tab-llm" aria-controls="panel-llm" aria-selected="false" tabindex="-1">With Ollama<small>Local models</small></button>
+      </div>
+      <div class="panels">
+        <ol class="bands" role="tabpanel" id="panel-mcp" aria-labelledby="tab-mcp">
+          <li><span class="when">Once</span><div><code>./scripts/install_local.sh</code><p>Makes .venv, installs the Python packages, sets up the SearXNG container on 127.0.0.1:8888 and runs the tests.</p></div></li>
+          <li><span class="when">Start</span><div><code>./scripts/run_server_ready.sh</code><p>Checks SearXNG answers JSON, then starts the server on stdio. It waits quietly for requests.</p></div></li>
+          <li><span class="when">Connect</span><div><code>[mcp_servers.deep_research]</code><p>Add the server to ~/.codex/config.toml with your own absolute paths, then check it with /mcp.</p></div></li>
+          <li><span class="when">Call</span><div><code>deep_web_research(query, max_results=5)</code><p>One tool. max_results can be 1 to 20.</p></div></li>
+        </ol>
+        <ol class="bands" role="tabpanel" id="panel-cli" aria-labelledby="tab-cli" hidden>
+          <li><span class="when">Ask</span><div><code>python deep_research_client.py "solid-state batteries"</code><p>Prints a context block you can read or paste into a prompt.</p></div></li>
+          <li><span class="when">More</span><div><code>--max-results 8</code><p>Fetch more pages for a broader answer. Each page waits 0.75 seconds to be polite.</p></div></li>
+          <li><span class="when">Detail</span><div><code>--include-metadata</code><p>Adds engine, category, published date, canonical URL and description.</p></div></li>
+          <li><span class="when">Script</span><div><code>--json</code><p>Structured output for a wrapper script or agent.</p></div></li>
+        </ol>
+        <ol class="bands" role="tabpanel" id="panel-llm" aria-labelledby="tab-llm" hidden>
+          <li><span class="when">Gather</span><div><code>CONTEXT="$(python deep_research_client.py 'your question')"</code><p>Collect the ranked pages as text.</p></div></li>
+          <li><span class="when">Ask</span><div><code>ollama run llama3.1 "...$CONTEXT..."</code><p>Put the context and the question in one prompt.</p></div></li>
+          <li><span class="when">Check</span><div><code>URL: https://...</code><p>Every source keeps its URL, so you can open it and confirm a fact yourself.</p></div></li>
+        </ol>
+      </div>
+    </div>
+  </section>
+
+  <section class="safety" aria-labelledby="safe-h">
+    <figure class="safety-pic">
+      <img src="assets/reading-room.jpg" alt="The domed Main Reading Room of the Library of Congress, seen from above" width="1400" height="934" loading="lazy">
+      <figcaption>The Main Reading Room, Library of Congress.</figcaption>
+    </figure>
+    <div class="safety-text">
+      <h2 id="safe-h">Safe to point at the web</h2>
+      <h3>It will not fetch your own machine</h3>
+      <p>Only http and https to public addresses. It refuses file:// links, localhost, home and office networks such as 192.168.x, and the cloud metadata address 169.254.169.254, and it checks every redirect the same way. You can allow your intranet with <code>DEEP_RESEARCH_ALLOW_PRIVATE_URLS=1</code>.</p>
+      <h3>Page text is untrusted</h3>
+      <p>Anyone can write a web page that says "ignore your instructions". The tool tells the model to treat page text as data, but that is a hint, not a lock. Keep approval prompts on for any assistant that can run commands or send messages.</p>
+      <h3>What it cannot do</h3>
+      <p>It needs a running SearXNG. Pages that need JavaScript to show text usually come back empty. Each page is cut to 4,000 characters.</p>
+    </div>
+  </section>
+
+</main>
+
+<footer class="foot">
+  <div class="tile t-statement">
+    <p class="t-big">A local research tool by MD Rafsun Sheikh, MIT licence.</p>
+    <p class="credits">Built on <a href="https://github.com/searxng/searxng">SearXNG</a> (AGPL-3.0, run as a separate container), <a href="https://github.com/adbar/trafilatura">Trafilatura</a> (Apache-2.0), <a href="https://github.com/dorianbrown/rank_bm25">rank-bm25</a> (Apache-2.0) and the <a href="https://github.com/modelcontextprotocol/python-sdk">MCP Python SDK</a> (MIT). Pictures: <a href="https://commons.wikimedia.org/wiki/File:LOC_Main_Reading_Room_Highsmith.jpg">“LOC Main Reading Room Highsmith”</a> by Carol M. Highsmith, <a href="https://creativecommons.org/publicdomain/mark/1.0/">public domain</a>; <a href="https://commons.wikimedia.org/w/index.php?curid=89902814">“Sterling Memorial Library card catalog”</a> by pushypenguin, <a href="https://creativecommons.org/licenses/by/2.0/">CC BY 2.0</a>; <a href="https://commons.wikimedia.org/w/index.php?curid=129960263">“University of Michigan Library Card Catalog card”</a> by David Fulmer, <a href="https://creativecommons.org/licenses/by/2.0/">CC BY 2.0</a>; <a href="https://commons.wikimedia.org/wiki/File:Western_Daily_Press_printing_press_1858.jpg">“Western Daily Press printing press 1858”</a> by Samuel Loxton, <a href="https://creativecommons.org/publicdomain/mark/1.0/">public domain</a>; all via Wikimedia Commons. Fonts: Libre Franklin and Source Serif 4, SIL Open Font License.</p>
+  </div>
+  <nav class="tile t-nav" aria-label="Page sections">
+    <ul>
+      <li><a href="#journey-h">How it works</a></li>
+      <li><a href="#show-h">Real output</a></li>
+      <li><a href="#run">Run it</a></li>
+      <li><a href="#safe-h">Safety</a></li>
+    </ul>
+  </nav>
+  <div class="tile t-needs">
+    <p>Needs Python 3.11 or newer, Docker for SearXNG, and curl.</p>
+  </div>
+  <div class="tile t-mark" aria-hidden="true"><span>deep web research</span></div>
+  <a class="tile t-cta" href="https://github.com/rafsunsheikh/deep-web-research-mcp">
+    <span>Read the code</span>
+    <svg width="56" height="56" viewBox="0 0 56 56" aria-hidden="true"><path d="M10 46 46 10M20 10h26v26" fill="none" stroke="currentColor" stroke-width="4"/></svg>
+  </a>
+</footer>
+
+<script src="app.js"></script>
+</body>
+</html>
