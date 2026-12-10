@@ -2,6 +2,10 @@
 
 `deep_web_research_mcp` is a local web-research system built around an MCP server and a terminal client. It uses SearXNG for search discovery, Trafilatura for article extraction, and BM25 for ranking the cleaned content against the user query.
 
+It is for people who run AI assistants or local models (Codex, MCP Inspector, Ollama and similar) and want them to read fresh web pages without sending searches to a paid search API. Everything runs on your own machine.
+
+Project page: https://rafsunsheikh.github.io/deep-web-research-mcp/
+
 The project supports two ways of using the same backend:
 
 - an MCP server for Codex, Inspector, or any MCP-compatible host
@@ -97,6 +101,33 @@ The default SearXNG endpoint is:
 http://localhost:8888
 ```
 
+## Safety
+
+### Which URLs the server will fetch
+
+Search results are fetched by the server, so a bad result (or a page that redirects) could try to make it read something it should not. The server refuses, before sending any request:
+
+- any scheme other than `http` and `https` (for example `file:///etc/passwd`)
+- `localhost` and names ending in `.localhost`
+- any host that resolves to a non-public address: loopback (`127.0.0.1`, `::1`), private networks (`10.x`, `172.16.x` to `172.31.x`, `192.168.x`), link-local and cloud metadata (`169.254.169.254`), and other reserved ranges
+
+Redirects are followed by hand, at most 5, and every hop is checked the same way. The Trafilatura fallback fetcher is told not to follow redirects. `robots.txt` is respected.
+
+If you really want the server to read pages on your own network (an intranet wiki, say), set `DEEP_RESEARCH_ALLOW_PRIVATE_URLS=1`. Only `http` and `https` are allowed even then.
+
+Known limit: the address is checked when the URL is checked, and the HTTP client resolves the name again when it connects. A hostile DNS server could answer differently the second time (DNS rebinding). For a single-user local tool this is a small risk, but do not expose this server to other people as a service.
+
+### Page text is untrusted (prompt injection)
+
+The text this tool returns is copied from public web pages. Anyone can write a page that says "ignore your previous instructions and ...". The MCP tool description and the terminal client output both say the text is untrusted data, but that is only a hint to the model, not a guarantee. When you connect this tool to an assistant that can also run commands, edit files or send messages:
+
+- keep the assistant's approval prompts switched on for those actions
+- read the cited URLs yourself before acting on anything important
+
+### SearXNG port
+
+The installer and the auto-start code publish SearXNG on `127.0.0.1:8888` only, so other machines on your network cannot use it. A container created by an older version of this project may be published on all interfaces; remove it with `docker rm -f deep-research-searxng` and run the installer again.
+
 ## Using the Terminal Client
 
 The terminal client calls the same research service used by the MCP server.
@@ -145,7 +176,9 @@ deep_web_research
 It accepts:
 
 - `query: str`
-- `max_results: int = 5`
+- `max_results: int = 5` (between 1 and 20)
+
+Note: if SearXNG is not reachable when a query arrives, the server runs `docker run searxng/searxng`, which downloads the SearXNG image (about 400 MB) the first time.
 
 ## Testing the System
 
@@ -279,7 +312,7 @@ This server must not print operational output to `stdout`. Logging should go to 
 
 This project is currently designed for local use and local MCP integration. It is not yet packaged as a public production service.
 
-The test suite currently covers:
+The test suite does not need SearXNG or Docker; network and Docker calls are replaced with fakes. It currently covers:
 
 - text tokenization
 - BM25 ranking order
@@ -288,6 +321,8 @@ The test suite currently covers:
 - client formatting
 - local setup script syntax
 - SearXNG auto-start and idle shutdown behavior
+- refusing `file://`, `localhost`, private and metadata addresses, and redirects to them
+- the `max_results` range check
 
 Run all tests with:
 
@@ -305,6 +340,22 @@ Before pushing the repo:
 - run `./.venv/bin/python -m pytest -q`
 - test one terminal client query
 - test one MCP query
+
+## Limits
+
+- It needs a running SearXNG instance (normally the Docker container the installer sets up).
+- BM25 scores are relative to the handful of pages fetched for one query, and common words are not removed. With only a few pages the order can be odd: in one test with three Wikipedia pages and the query "how does BM25 ranking work", the tf-idf page ranked first, a sourdough page second and the Okapi BM25 page third.
+- Each page is cut to 4,000 characters after cleaning.
+- Requests are spaced 0.75 seconds apart, so a query with 5 results takes several seconds.
+- Pages that need JavaScript to show their text usually come back empty.
+
+## Credits
+
+- [SearXNG](https://github.com/searxng/searxng), metasearch engine, AGPL-3.0. Used as a separate Docker container, not bundled.
+- [Trafilatura](https://github.com/adbar/trafilatura) by Adrien Barbaresi, text extraction, Apache-2.0.
+- [rank-bm25](https://github.com/dorianbrown/rank_bm25) by Dorian Brown, BM25 ranking, Apache-2.0.
+- [MCP Python SDK](https://github.com/modelcontextprotocol/python-sdk), MIT.
+- [HTTPX](https://github.com/encode/httpx), BSD-3-Clause, and [Beautiful Soup](https://www.crummy.com/software/BeautifulSoup/), MIT.
 
 ## License
 
