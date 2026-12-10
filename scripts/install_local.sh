@@ -64,7 +64,7 @@ start_or_create_searxng() {
     log "Creating SearXNG container ${SEARXNG_CONTAINER_NAME} on port ${SEARXNG_PORT}"
     docker run \
       --name "${SEARXNG_CONTAINER_NAME}" \
-      -p "${SEARXNG_PORT}:8080" \
+      -p "127.0.0.1:${SEARXNG_PORT}:8080" \
       -d searxng/searxng >/dev/null
   fi
 

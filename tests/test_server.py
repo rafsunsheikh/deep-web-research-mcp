@@ -1,10 +1,15 @@
 from __future__ import annotations
 
+import sys
+from pathlib import Path
+
 import pytest
 from mcp import ClientSession
 from mcp.client.stdio import StdioServerParameters, stdio_client
 
-from server import DeepResearchService, ScrapedDocument, tokenize
+from server import DeepResearchService, ScrapedDocument, SearxSearchResult, UnsafeURLError, tokenize
+
+ROOT = Path(__file__).resolve().parent.parent
 
 
 def test_tokenize_normalizes_text() -> None:
@@ -77,8 +82,13 @@ async def test_scrape_single_document_uses_html_extraction() -> None:
         def raise_for_status(self) -> None:
             return None
 
+    async def fake_resolve(host: str, port):  # noqa: ANN001
+        return ["93.184.215.14"]
+
+    service._resolve_host = fake_resolve  # type: ignore[method-assign]  # noqa: SLF001
+
     class FakeClient:
-        async def request(self, method: str, url: str, params=None):  # noqa: ANN001
+        async def request(self, method: str, url: str, params=None, follow_redirects=True):  # noqa: ANN001
             if url.endswith("/robots.txt"):
                 return FakeResponse("User-agent: *\nAllow: /\n")
             return FakeResponse(
@@ -117,8 +127,9 @@ async def test_scrape_single_document_uses_html_extraction() -> None:
 @pytest.mark.asyncio
 async def test_mcp_tool_is_discoverable_over_stdio() -> None:
     server_params = StdioServerParameters(
-        command="./.venv/bin/python",
-        args=["server.py"],
+        command=sys.executable,
+        args=[str(ROOT / "server.py")],
+        cwd=str(ROOT),
     )
 
     async with stdio_client(server_params) as streams:
@@ -159,6 +170,11 @@ async def test_deep_research_end_to_end_with_mocks(monkeypatch: pytest.MonkeyPat
             )
         ]
 
+    async def fake_ensure_ready(*args, **kwargs):  # noqa: ANN002, ANN003
+        return None
+
+    # Without this the test would really start a SearXNG Docker container.
+    monkeypatch.setattr(service, "ensure_searxng_ready", fake_ensure_ready)
     monkeypatch.setattr(service, "search_searxng", fake_search)
     monkeypatch.setattr(service, "scrape_documents", fake_scrape)
 
@@ -251,3 +267,124 @@ async def test_ensure_searxng_ready_reschedules_existing_shutdown(monkeypatch: p
 
     assert calls == ["cancel-old", "ready"]
     assert isinstance(service._searxng_stop_task, NewTask)  # noqa: SLF001
+
+
+class _Response:
+    def __init__(self, text: str = "", status_code: int = 200, location: str | None = None) -> None:
+        self.text = text
+        self.status_code = status_code
+        self.headers = {"location": location} if location else {}
+        self.is_redirect = location is not None
+
+    def raise_for_status(self) -> None:
+        return None
+
+
+def _service_with_fake_dns(table: dict[str, list[str]]) -> DeepResearchService:
+    service = DeepResearchService(score_threshold=0.0, rate_limit_seconds=0, allow_private_urls=False)
+
+    async def fake_resolve(host: str, port):  # noqa: ANN001
+        return table[host]
+
+    service._resolve_host = fake_resolve  # type: ignore[method-assign]  # noqa: SLF001
+    return service
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("url", "reason"),
+    [
+        ("file:///etc/passwd", "scheme 'file' is not allowed"),
+        ("ftp://example.org/x", "scheme 'ftp' is not allowed"),
+        ("http://localhost:8888/search", "host 'localhost' is a local address"),
+        ("http://127.0.0.1/", "non-public address 127.0.0.1"),
+        ("http://169.254.169.254/latest/meta-data/", "non-public address 169.254.169.254"),
+        ("http://192.168.1.1/admin", "non-public address 192.168.1.1"),
+        ("http://[::1]:8080/", "non-public address ::1"),
+        ("http://[::ffff:10.0.0.1]/", "non-public address ::ffff:10.0.0.1"),
+        ("http://intranet.test/", "non-public address 10.1.2.3"),
+    ],
+)
+async def test_ensure_url_is_public_refuses_local_and_private_targets(url: str, reason: str) -> None:
+    service = _service_with_fake_dns({"intranet.test": ["10.1.2.3"]})
+
+    with pytest.raises(UnsafeURLError) as excinfo:
+        await service.ensure_url_is_public(url)
+
+    assert reason in str(excinfo.value)
+
+
+@pytest.mark.asyncio
+async def test_ensure_url_is_public_accepts_public_host() -> None:
+    service = _service_with_fake_dns({"example.com": ["93.184.215.14"]})
+
+    await service.ensure_url_is_public("https://example.com/article")
+
+
+@pytest.mark.asyncio
+async def test_allow_private_urls_opt_in_still_refuses_file_scheme() -> None:
+    service = DeepResearchService(allow_private_urls=True)
+
+    await service.ensure_url_is_public("http://192.168.1.1/admin")
+    with pytest.raises(UnsafeURLError) as excinfo:
+        await service.ensure_url_is_public("file:///etc/passwd")
+    assert "scheme 'file' is not allowed" in str(excinfo.value)
+
+
+@pytest.mark.asyncio
+async def test_scrape_skips_public_page_that_redirects_to_metadata_endpoint(monkeypatch: pytest.MonkeyPatch) -> None:
+    service = _service_with_fake_dns({"example.com": ["93.184.215.14"]})
+    requested: list[str] = []
+
+    class RedirectingClient:
+        async def request(self, method: str, url: str, params=None, follow_redirects=True):  # noqa: ANN001
+            requested.append(url)
+            assert follow_redirects is False, "page fetches must follow redirects by hand"
+            if url.endswith("/robots.txt"):
+                return _Response("User-agent: *\nAllow: /\n")
+            return _Response(status_code=302, location="http://169.254.169.254/latest/meta-data/")
+
+    def fail_fallback(*args, **kwargs):  # noqa: ANN002, ANN003
+        raise AssertionError("the trafilatura fallback must not run for a blocked redirect")
+
+    monkeypatch.setattr("server.trafilatura.fetch_url", fail_fallback)
+
+    document = await service._scrape_single_document(  # noqa: SLF001
+        client=RedirectingClient(),  # type: ignore[arg-type]
+        result=SearxSearchResult(url="https://example.com/article"),
+        ctx=None,
+    )
+
+    assert document is None
+    assert not any("169.254.169.254" in url for url in requested)
+
+
+@pytest.mark.asyncio
+async def test_scrape_never_requests_private_search_result() -> None:
+    service = _service_with_fake_dns({})
+    requested: list[str] = []
+
+    class RecordingClient:
+        async def request(self, method: str, url: str, params=None, follow_redirects=True):  # noqa: ANN001
+            requested.append(url)
+            return _Response("<html></html>")
+
+    document = await service._scrape_single_document(  # noqa: SLF001
+        client=RecordingClient(),  # type: ignore[arg-type]
+        result=SearxSearchResult(url="http://127.0.0.1:8888/search?q=x"),
+        ctx=None,
+    )
+
+    assert document is None
+    assert requested == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("max_results", [0, -1, 21])
+async def test_deep_research_rejects_out_of_range_max_results(max_results: int) -> None:
+    service = DeepResearchService()
+
+    with pytest.raises(ValueError) as excinfo:
+        await service.deep_research("anything", max_results=max_results)
+
+    assert "max_results must be between 1 and 20" in str(excinfo.value)
