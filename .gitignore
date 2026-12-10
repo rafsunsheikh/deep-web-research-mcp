@@ -5,3 +5,4 @@ __pycache__/
 .DS_Store
 .playwright-mcp/
 dist/
+.taste-skill/
